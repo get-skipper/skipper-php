@@ -59,9 +59,9 @@ final class SkipperResolverInitializeTest extends TestCase
 
     // ── helpers ─────────────────────────────────────────────────────────────
 
-    private function makeResolver(SheetsClient $client): SkipperResolver
+    private function makeResolver(SheetsClient $client, ?SkipperConfig $config = null): SkipperResolver
     {
-        return new SkipperResolver(new SkipperConfig('', new Base64Credentials('')), $client);
+        return new SkipperResolver($config ?? new SkipperConfig('', new Base64Credentials('')), $client);
     }
 
     private function makeSucceedingClient(array $entries = []): SheetsClient
@@ -86,7 +86,7 @@ final class SkipperResolverInitializeTest extends TestCase
     {
         file_put_contents(
             self::CACHE_FILE,
-            json_encode(['ts' => time() - $ageSeconds, 'rows' => $rows])
+            json_encode(['key' => json_encode(['', null, []]), 'ts' => time() - $ageSeconds, 'rows' => $rows])
         );
     }
 
@@ -177,5 +177,26 @@ final class SkipperResolverInitializeTest extends TestCase
 
         // Cache is valid → testA is disabled
         self::assertFalse($resolver->isTestEnabled('tests/FooTest.php > Foo > testA'));
+    }
+
+    public function testCacheForAnotherSheetOrWithoutKeyIsIgnored(): void
+    {
+        $futureDate = (new \DateTimeImmutable('+1 year'))->format(\DateTimeInterface::ATOM);
+        $this->writeDiskCache(['tests/footest.php > foo > testa' => $futureDate]);
+        $creds = new Base64Credentials('');
+
+        foreach ([
+            new SkipperConfig('', $creds, 'B'),
+            new SkipperConfig('other', $creds),
+            new SkipperConfig('', $creds, null, ['shared']),
+        ] as $other) {
+            $resolver = $this->makeResolver($this->makeFailingClient(new \RuntimeException('API down')), $other);
+            self::assertSame(SkipperResolver::SOURCE_FAIL_OPEN, $resolver->initialize());
+        }
+
+        // Old file without a key.
+        file_put_contents(self::CACHE_FILE, json_encode(['ts' => time(), 'rows' => ['a' => $futureDate]]));
+        $resolver = $this->makeResolver($this->makeFailingClient(new \RuntimeException('API down')));
+        self::assertSame(SkipperResolver::SOURCE_FAIL_OPEN, $resolver->initialize());
     }
 }
