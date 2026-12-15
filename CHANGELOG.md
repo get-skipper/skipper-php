@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-15
+
+### Fixed
+- A malformed `disabledUntil` no longer disables quarantine for the whole suite: the bad row is kept as enabled and an always-printed warning names the row and sheet; valid rows still apply (#8).
+- The disk cache (`.skipper-cache.json`) is keyed by spreadsheet, sheet and reference sheets; a cache for another configuration, or an old file without a key, is ignored (#9).
+- Sync re-reads the sheet right before writing and recomputes the ids to append and the row indexes to delete, so a concurrent change no longer duplicates or deletes the wrong row (#12). Run sync from a single job.
+
 ## [1.4.0] - 2026-11-11
 
 ### Changed
@@ -67,7 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel test execution support via cross-process resolver cache (`SKIPPER_CACHE_FILE`, `SKIPPER_DISCOVERED_DIR`).
 - Three credential formats: file path, base64 string, environment variable.
 
-[Unreleased]: https://github.com/get-skipper/skipper-php/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/get-skipper/skipper-php/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/get-skipper/skipper-php/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/get-skipper/skipper-php/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/get-skipper/skipper-php/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/get-skipper/skipper-php/compare/v1.1.1...v1.2.0
