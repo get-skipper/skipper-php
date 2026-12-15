@@ -87,6 +87,31 @@ To encode your credentials file for CI:
 base64 -i service-account.json
 ```
 
+### Keyless CI (Workload Identity Federation)
+
+A service-account key is a long-lived credential. In GitHub Actions you can avoid storing one: set up
+[Workload Identity Federation](https://github.com/google-github-actions/auth#preferred-direct-workload-identity-federation),
+let the service account be impersonated, and pass a short-lived token in `SKIPPER_ACCESS_TOKEN`.
+When it is set it replaces the key; `credentialsEnvVar` may then point at an unset variable.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+steps:
+  - id: auth
+    uses: google-github-actions/auth@v2
+    with:
+      workload_identity_provider: projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+      service_account: <name>@<project>.iam.gserviceaccount.com
+      token_format: access_token
+      # .../auth/spreadsheets.readonly is enough for read-only runs
+      access_token_scopes: https://www.googleapis.com/auth/spreadsheets
+  - run: composer test
+    env:
+      SKIPPER_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+```
+
 ---
 
 ## Framework integrations
@@ -353,6 +378,7 @@ referenceSheets: ['SharedDisabled', 'QA']
 | `SKIPPER_SYNC_ALLOW_DELETE` | `false` | In sync mode, delete orphaned rows from the spreadsheet. When `false`, orphaned rows are only logged |
 | `SKIPPER_CACHE_FILE` | _(auto)_ | Path to the resolver cache file (set by the main process for parallel workers) |
 | `SKIPPER_DISCOVERED_DIR` | _(auto)_ | Directory for collecting discovered test IDs across workers |
+| `SKIPPER_ACCESS_TOKEN` | _(unset)_ | Pre-issued OAuth access token (e.g. from Workload Identity Federation); replaces the service-account key |
 | `SKIPPER_DEBUG` | _(unset)_ | Set to any non-empty value to enable verbose logging |
 
 ---

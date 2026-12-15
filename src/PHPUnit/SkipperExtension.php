@@ -87,7 +87,8 @@ final class SkipperExtension implements Extension
         } elseif ($parameters->has('credentialsEnvVar')) {
             $envVar = $parameters->get('credentialsEnvVar');
             $value = (string) getenv($envVar);
-            if ($value === '') {
+            // SKIPPER_ACCESS_TOKEN (keyless CI) replaces the key, so the variable may be absent.
+            if ($value === '' && (string) getenv('SKIPPER_ACCESS_TOKEN') === '') {
                 throw new \InvalidArgumentException(
                     "[skipper] Environment variable \"{$envVar}\" is empty or not set."
                 );
