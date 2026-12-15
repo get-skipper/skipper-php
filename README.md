@@ -280,6 +280,8 @@ In sync mode, the spreadsheet is automatically reconciled with your test suite:
 - **New tests** are added as rows (with empty `disabledUntil`)
 - **Removed tests** are deleted from the spreadsheet
 
+Run sync from a single job: parallel jobs (matrix shards) can still race on the sheet, although Skipper re-reads it right before writing.
+
 Enable with the `SKIPPER_MODE` environment variable:
 
 ```bash

@@ -118,4 +118,73 @@ final class SheetsWriterTest extends TestCase
         // testB is orphaned — with allow-delete it must be removed via batchUpdate
         $writer->sync([self::TEST_A]);
     }
+
+    // ── re-read before write (concurrent jobs) ───────────────────────────────
+
+    /** @param string[] $ids */
+    private function resultWith(SheetsService $service, array $ids): FetchAllResult
+    {
+        $header  = ['testId', 'disabledUntil', 'notes'];
+        $rawRows = [$header];
+        $entries = [];
+        foreach ($ids as $id) {
+            $rawRows[] = [$id, '', ''];
+            $entries[] = new TestEntry($id, null);
+        }
+        return new FetchAllResult(new SheetFetchResult('Sheet1', 0, $rawRows, $header, $entries), $entries, $service);
+    }
+
+    public function testSyncDoesNotAppendAnIdAnotherJobAddedBetweenReadAndWrite(): void
+    {
+        $values = $this->createMock(\Google\Service\Sheets\Resource\SpreadsheetsValues::class);
+        $values->expects(self::never())->method('append');
+        $service = $this->createMock(SheetsService::class);
+        $service->spreadsheets_values = $values;
+
+        $client = $this->createMock(SheetsClient::class);
+        $client->expects(self::exactly(2))->method('fetchAll')->willReturnOnConsecutiveCalls(
+            $this->resultWith($service, []),
+            $this->resultWith($service, [self::TEST_A]),
+        );
+
+        (new SheetsWriter(new SkipperConfig('spreadsheet-id', new Base64Credentials('')), $client))
+            ->sync([self::TEST_A]);
+    }
+
+    public function testSyncDeletesByRowIndexOfTheFreshRead(): void
+    {
+        putenv('SKIPPER_SYNC_ALLOW_DELETE=true');
+
+        $captured = null;
+        $spreadsheets = $this->createMock(\Google\Service\Sheets\Resource\Spreadsheets::class);
+        $spreadsheets->expects(self::once())->method('batchUpdate')
+            ->willReturnCallback(function (string $id, \Google\Service\Sheets\BatchUpdateSpreadsheetRequest $req) use (&$captured) {
+                $captured = $req->getRequests()[0]->getDeleteDimension()->getRange()->getStartIndex();
+                return new \Google\Service\Sheets\BatchUpdateSpreadsheetResponse();
+            });
+        $service = $this->createMock(SheetsService::class);
+        $service->spreadsheets = $spreadsheets;
+
+        $client = $this->createMock(SheetsClient::class);
+        $client->method('fetchAll')->willReturnOnConsecutiveCalls(
+            $this->resultWith($service, [self::TEST_B]),
+            // a row was inserted above TEST_B in the meantime
+            $this->resultWith($service, [self::TEST_A, self::TEST_B]),
+        );
+
+        (new SheetsWriter(new SkipperConfig('spreadsheet-id', new Base64Credentials('')), $client))
+            ->sync([self::TEST_A]);
+
+        self::assertSame(2, $captured);
+    }
+
+    public function testSyncReadsOnceWhenUpToDate(): void
+    {
+        $service = $this->createMock(SheetsService::class);
+        $client = $this->createMock(SheetsClient::class);
+        $client->expects(self::once())->method('fetchAll')->willReturn($this->resultWith($service, [self::TEST_A]));
+
+        (new SheetsWriter(new SkipperConfig('spreadsheet-id', new Base64Credentials('')), $client))
+            ->sync([self::TEST_A]);
+    }
 }
