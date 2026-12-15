@@ -23,7 +23,7 @@ final class SheetsWriter
         private readonly SkipperConfig $config,
         ?SheetsClient $client = null,
     ) {
-        $this->client = $client ?? new SheetsClient($config);
+        $this->client = $client ?? new SheetsClient($config, true);
     }
 
     /**
