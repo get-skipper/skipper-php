@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GetSkipper\Core\Writer;
 
+use GetSkipper\Core\Client\FetchAllResult;
 use GetSkipper\Core\Client\SheetsClient;
 use GetSkipper\Core\Config\SkipperConfig;
 use GetSkipper\Core\Logger;
@@ -34,50 +35,35 @@ final class SheetsWriter
      * Rows are matched by normalized testId (case-insensitive, whitespace-collapsed).
      * The header row (row 1) is never modified.
      *
+     * The sheet is read once to decide whether anything must change and read again right before
+     * writing, so appended ids and deleted row indexes come from fresh data. Run sync from a
+     * single job: this narrows the race, it does not remove it.
+     *
      * @param string[] $discoveredIds
      */
     public function sync(array $discoveredIds): void
     {
-        $fetchResult = $this->client->fetchAll();
+        // First pass only decides whether there is anything to do.
+        [, $toAdd, $toRemoveNormalized] = $this->plan($discoveredIds, true);
+        if (empty($toAdd) && empty($toRemoveNormalized)) {
+            Logger::log('[skipper] Spreadsheet is already up to date.');
+            return;
+        }
+
+        // Another job (matrix shard, parallel workflow) may have changed the sheet since that
+        // read: re-read and recompute ids and row indexes right before writing. Only a few ms
+        // of race remain, so run sync from a single job.
+        [$fetchResult, $toAdd, $toRemoveNormalized] = $this->plan($discoveredIds, false);
+        if (empty($toAdd) && empty($toRemoveNormalized)) {
+            return;
+        }
+
         $primary = $fetchResult->primary;
-        $existingEntries = $fetchResult->entries;
         $service = $fetchResult->service;
 
         $spreadsheetId = $this->config->spreadsheetId;
         $testIdCol = $this->config->testIdColumn;
         $disabledUntilCol = $this->config->disabledUntilColumn;
-
-        $normalizedDiscovered = [];
-        foreach ($discoveredIds as $id) {
-            $normalizedDiscovered[TestIdHelper::normalize($id)] = true;
-        }
-
-        $normalizedExisting = [];
-        foreach ($existingEntries as $entry) {
-            $normalizedExisting[TestIdHelper::normalize($entry->testId)] = $entry;
-        }
-
-        $toAdd = array_filter(
-            $discoveredIds,
-            fn ($id) => !isset($normalizedExisting[TestIdHelper::normalize($id)])
-        );
-
-        $toRemoveNormalized = array_filter(
-            array_keys($normalizedExisting),
-            fn ($nid) => !isset($normalizedDiscovered[$nid])
-        );
-
-        $allowDeletes = getenv('SKIPPER_SYNC_ALLOW_DELETE') === 'true';
-
-        if (!$allowDeletes && !empty($toRemoveNormalized)) {
-            Logger::log('[skipper] ' . count($toRemoveNormalized) . ' orphaned row(s) found. Set SKIPPER_SYNC_ALLOW_DELETE=true to prune them.');
-            $toRemoveNormalized = [];
-        }
-
-        if (empty($toAdd) && empty($toRemoveNormalized)) {
-            Logger::log('[skipper] Spreadsheet is already up to date.');
-            return;
-        }
 
         $rawRows = $primary->rawRows;
         $header = $primary->header;
@@ -174,5 +160,48 @@ final class SheetsWriter
 
             Logger::log('[skipper] Added ' . count($toAddValues) . ' new test(s) to spreadsheet.');
         }
+    }
+
+    /**
+     * Reads the primary sheet and works out which ids to append and which normalized ids to remove.
+     *
+     * @param string[] $discoveredIds
+     * @return array{0: FetchAllResult, 1: string[], 2: string[]}
+     */
+    private function plan(array $discoveredIds, bool $announce): array
+    {
+        $fetchResult = $this->client->fetchAll();
+        $existingEntries = $fetchResult->entries;
+
+        $normalizedDiscovered = [];
+        foreach ($discoveredIds as $id) {
+            $normalizedDiscovered[TestIdHelper::normalize($id)] = true;
+        }
+
+        $normalizedExisting = [];
+        foreach ($existingEntries as $entry) {
+            $normalizedExisting[TestIdHelper::normalize($entry->testId)] = $entry;
+        }
+
+        $toAdd = array_filter(
+            $discoveredIds,
+            fn ($id) => !isset($normalizedExisting[TestIdHelper::normalize($id)])
+        );
+
+        $toRemoveNormalized = array_filter(
+            array_keys($normalizedExisting),
+            fn ($nid) => !isset($normalizedDiscovered[$nid])
+        );
+
+        $allowDeletes = getenv('SKIPPER_SYNC_ALLOW_DELETE') === 'true';
+
+        if (!$allowDeletes && !empty($toRemoveNormalized)) {
+            if ($announce) {
+                Logger::log('[skipper] ' . count($toRemoveNormalized) . ' orphaned row(s) found. Set SKIPPER_SYNC_ALLOW_DELETE=true to prune them.');
+            }
+            $toRemoveNormalized = [];
+        }
+
+        return [$fetchResult, $toAdd, $toRemoveNormalized];
     }
 }
