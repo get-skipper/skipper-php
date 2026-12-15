@@ -68,7 +68,7 @@ final class SkipperResolver
                 $this->cache[$key] = $entry->disabledUntil?->format(\DateTimeInterface::ATOM);
             }
 
-            file_put_contents($cacheFile, json_encode(['ts' => time(), 'rows' => $this->cache], \JSON_THROW_ON_ERROR));
+            file_put_contents($cacheFile, json_encode(['key' => $this->cacheKey(), 'ts' => time(), 'rows' => $this->cache], \JSON_THROW_ON_ERROR));
             $this->initialized = true;
 
             return self::SOURCE_API;
@@ -90,6 +90,15 @@ final class SkipperResolver
             }
             throw $e;
         }
+    }
+
+    /** Identifies the data source (spreadsheet, sheet, reference sheets) of a cache file. */
+    private function cacheKey(): string
+    {
+        return json_encode(
+            [$this->config->spreadsheetId, $this->config->sheetName, $this->config->referenceSheets],
+            \JSON_THROW_ON_ERROR
+        );
     }
 
     /** Always printed (not only with SKIPPER_DEBUG) and to stderr, not error_log: it changes which tests run. */
@@ -121,6 +130,12 @@ final class SkipperResolver
         }
 
         if (!isset($data['ts'], $data['rows']) || !is_int($data['ts']) || !is_array($data['rows'])) {
+            return null;
+        }
+
+        // A cache written for another spreadsheet/sheet configuration, or by a version
+        // without a key, must not be used.
+        if (($data['key'] ?? null) !== $this->cacheKey()) {
             return null;
         }
 
