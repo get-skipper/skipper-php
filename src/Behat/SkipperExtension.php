@@ -64,7 +64,8 @@ final class SkipperExtension implements Extension
             $credentials = new Base64Credentials($config['credentialsBase64']);
         } elseif ($config['credentialsEnvVar'] !== null) {
             $value = (string) getenv($config['credentialsEnvVar']);
-            if ($value === '') {
+            // SKIPPER_ACCESS_TOKEN (keyless CI) replaces the key, so the variable may be absent.
+            if ($value === '' && (string) getenv('SKIPPER_ACCESS_TOKEN') === '') {
                 throw new \InvalidArgumentException(
                     "[skipper] Environment variable \"{$config['credentialsEnvVar']}\" is empty or not set."
                 );

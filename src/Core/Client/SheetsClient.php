@@ -32,6 +32,16 @@ class SheetsClient
     private function buildSheetsService(): SheetsService
     {
         $client = new GoogleClient();
+
+        // A pre-issued token (e.g. GitHub OIDC + Workload Identity Federation) replaces the
+        // service-account key; it carries its own scope.
+        $token = (string) getenv('SKIPPER_ACCESS_TOKEN');
+        if ($token !== '') {
+            $client->setAccessToken(['access_token' => $token, 'expires_in' => 3600, 'created' => time()]);
+
+            return new SheetsService($client);
+        }
+
         $client->setScopes([$this->scope()]);
         $client->setAuthConfig($this->config->credentials->resolve());
 
