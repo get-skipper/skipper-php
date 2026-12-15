@@ -40,6 +40,9 @@ final class SkipperExtensionTest extends TestCase
     {
         $envVar = 'SKIPPER_TEST_EMPTY_CREDS_' . bin2hex(random_bytes(4));
         putenv("{$envVar}=");
+        // CI exports a real SKIPPER_ACCESS_TOKEN, which legitimately replaces the key.
+        $savedToken = getenv('SKIPPER_ACCESS_TOKEN');
+        putenv('SKIPPER_ACCESS_TOKEN');
 
         try {
             $this->expectException(\InvalidArgumentException::class);
@@ -54,6 +57,7 @@ final class SkipperExtensionTest extends TestCase
             ]);
         } finally {
             putenv($envVar);
+            putenv($savedToken === false ? 'SKIPPER_ACCESS_TOKEN' : 'SKIPPER_ACCESS_TOKEN=' . $savedToken);
         }
     }
 
