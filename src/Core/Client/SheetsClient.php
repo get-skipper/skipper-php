@@ -7,6 +7,7 @@ namespace GetSkipper\Core\Client;
 use GetSkipper\Core\Config\SkipperConfig;
 use GetSkipper\Core\Logger;
 use GetSkipper\Core\Model\TestEntry;
+use GetSkipper\Core\SkipperMode;
 use GetSkipper\Core\Resolver\DisabledUntilParser;
 use GetSkipper\Core\TestId\TestIdHelper;
 use Google\Client as GoogleClient;
@@ -16,13 +17,22 @@ class SheetsClient
 {
     public function __construct(
         private readonly SkipperConfig $config,
+        // null = follow SKIPPER_MODE: the write scope is requested only in sync mode.
+        private readonly ?bool $writable = null,
     ) {
+    }
+
+    public function scope(): string
+    {
+        $writable = $this->writable ?? (SkipperMode::fromEnv() === SkipperMode::Sync);
+
+        return $writable ? SheetsService::SPREADSHEETS : SheetsService::SPREADSHEETS_READONLY;
     }
 
     private function buildSheetsService(): SheetsService
     {
         $client = new GoogleClient();
-        $client->setScopes([SheetsService::SPREADSHEETS]);
+        $client->setScopes([$this->scope()]);
         $client->setAuthConfig($this->config->credentials->resolve());
 
         return new SheetsService($client);
