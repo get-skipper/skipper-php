@@ -95,6 +95,45 @@ class SheetsClient
         return new FetchAllResult($primary, array_values($merged), $service);
     }
 
+    /**
+     * Turns the data rows (header in row 0) into entries. A row with a malformed disabledUntil
+     * is kept as enabled and reported with an always-printed warning, so one bad cell cannot
+     * disable the whole skip list.
+     *
+     * @param string[][] $rawRows
+     * @param string[]   $header
+     * @return TestEntry[]
+     */
+    public static function parseEntries(string $sheetName, array $rawRows, array $header, int $testIdIdx, string $disabledUntilCol = 'disabledUntil'): array
+    {
+        $disabledUntilIdx = array_search($disabledUntilCol, $header, true);
+        $notesIdx = array_search('notes', $header, true);
+
+        $entries = [];
+        for ($i = 1, $count = count($rawRows); $i < $count; $i++) {
+            $row = $rawRows[$i];
+            $testId = trim((string) ($row[$testIdIdx] ?? ''));
+            if ($testId === '') {
+                continue;
+            }
+
+            $rawDate = ($disabledUntilIdx !== false && isset($row[$disabledUntilIdx]) && $row[$disabledUntilIdx] !== '')
+                ? (string) $row[$disabledUntilIdx]
+                : null;
+            try {
+                $disabledUntil = DisabledUntilParser::parse($rawDate, $i + 1);
+            } catch (\InvalidArgumentException $e) {
+                Logger::alert($e->getMessage() . " (sheet \"{$sheetName}\"): the test \"{$testId}\" is not quarantined.");
+                $disabledUntil = null;
+            }
+
+            $notes = ($notesIdx !== false && isset($row[$notesIdx])) ? (string) $row[$notesIdx] : null;
+            $entries[] = new TestEntry($testId, $disabledUntil, $notes);
+        }
+
+        return $entries;
+    }
+
     private function fetchSheet(SheetsService $service, string $sheetName, int $sheetId): SheetFetchResult
     {
         $spreadsheetId = $this->config->spreadsheetId;
@@ -119,25 +158,7 @@ class SheetsClient
             );
         }
 
-        $disabledUntilIdx = array_search($disabledUntilCol, $header, true);
-        $notesIdx = array_search('notes', $header, true);
-
-        $entries = [];
-        for ($i = 1, $count = count($rawRows); $i < $count; $i++) {
-            $row = $rawRows[$i];
-            $testId = trim((string) ($row[$testIdIdx] ?? ''));
-            if ($testId === '') {
-                continue;
-            }
-
-            $rawDate = ($disabledUntilIdx !== false && isset($row[$disabledUntilIdx]) && $row[$disabledUntilIdx] !== '')
-                ? (string) $row[$disabledUntilIdx]
-                : null;
-            $disabledUntil = DisabledUntilParser::parse($rawDate, $i + 1);
-
-            $notes = ($notesIdx !== false && isset($row[$notesIdx])) ? (string) $row[$notesIdx] : null;
-            $entries[] = new TestEntry($testId, $disabledUntil, $notes);
-        }
+        $entries = self::parseEntries($sheetName, $rawRows, $header, $testIdIdx, $disabledUntilCol);
 
         return new SheetFetchResult($sheetName, $sheetId, $rawRows, $header, $entries);
     }

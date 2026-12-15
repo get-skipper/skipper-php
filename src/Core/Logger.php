@@ -19,4 +19,10 @@ final class Logger
             fwrite(STDERR, $message . PHP_EOL);
         }
     }
+
+    /** Always printed (not gated by SKIPPER_DEBUG): for events that change which tests run. */
+    public static function alert(string $message): void
+    {
+        fwrite(STDERR, $message . PHP_EOL);
+    }
 }
