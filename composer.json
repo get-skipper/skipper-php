@@ -19,7 +19,7 @@
         "google/apiclient": "^2.15"
     },
     "require-dev": {
-        "behat/behat": "^3.29",
+        "behat/behat": "^3.29 || ^4.0",
         "codeception/codeception": "^5.3",
         "friendsofphp/php-cs-fixer": "^3.0",
         "kahlan/kahlan": "^6.1",
