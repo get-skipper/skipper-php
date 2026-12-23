@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-23
+
+### Changed
+
+- Allow Behat 4 in development; updated CI actions. No library changes.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added
