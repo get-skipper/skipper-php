@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
 
-      # Fork and Dependabot PRs get no OIDC token: the spreadsheet gating then fails open.
+      # Fork and Dependabot PRs get no OIDC token: run without the spreadsheet gating.
       - name: Authenticate to Google Cloud (read-only token)
         id: auth
         if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
@@ -43,7 +43,7 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/spreadsheets.readonly
 
       - name: Run tests
-        run: composer test
+        run: composer test -- ${{ steps.auth.outputs.access_token == '' && '--no-extensions' || '' }}
         env:
           SKIPPER_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
 
