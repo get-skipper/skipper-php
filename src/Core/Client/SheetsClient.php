@@ -31,7 +31,7 @@ class SheetsClient
         return $writable ? SheetsService::SPREADSHEETS : SheetsService::SPREADSHEETS_READONLY;
     }
 
-    private function buildSheetsService(): SheetsService
+    protected function buildSheetsService(): SheetsService
     {
         $client = new GoogleClient();
         $stack = HandlerStack::create();
