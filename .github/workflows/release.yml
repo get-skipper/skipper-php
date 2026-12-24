@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    name: GitHub release and Packagist check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && (/^## \[/ || /^\[/) { exit }
+            on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md has no entry for $GITHUB_REF_NAME"; exit 1; }
+
+      - name: Create the GitHub release
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+
+      - name: Wait for Packagist
+        run: |
+          for _ in $(seq 1 20); do
+            curl -sf https://repo.packagist.org/p2/get-skipper/skipper-php.json \
+              | jq -e --arg v "$GITHUB_REF_NAME" 'any(.packages["get-skipper/skipper-php"][]; .version == $v)' >/dev/null && exit 0
+            sleep 30
+          done
+          echo "::error::Packagist does not list $GITHUB_REF_NAME; check the GitHub hook on packagist.org"
+          exit 1
