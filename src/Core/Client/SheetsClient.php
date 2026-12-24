@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace GetSkipper\Core\Client;
 
+use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\HandlerStack;
 use GetSkipper\Core\Config\SkipperConfig;
 use GetSkipper\Core\Logger;
 use GetSkipper\Core\Model\TestEntry;
@@ -32,6 +34,14 @@ class SheetsClient
     private function buildSheetsService(): SheetsService
     {
         $client = new GoogleClient();
+        $stack = HandlerStack::create();
+        $stack->push(RetryMiddleware::create());
+        // Same options as the library's default client, plus the retry handler.
+        $client->setHttpClient(new HttpClient([
+            'base_uri' => $client->getConfig('base_path'),
+            'http_errors' => false,
+            'handler' => $stack,
+        ]));
 
         // A pre-issued token (e.g. GitHub OIDC + Workload Identity Federation) replaces the
         // service-account key; it carries its own scope.
