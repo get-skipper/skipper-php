@@ -17,7 +17,7 @@ final class SkipperConfig
         /**
          * Service account credentials. Three implementations accepted:
          * - FileCredentials('./service-account.json')   — path to JSON file (local dev)
-         * - Base64Credentials(getenv('GOOGLE_CREDS'))   — base64-encoded JSON (CI)
+         * - Base64Credentials(getenv('GOOGLE_CREDS_B64'))   — base64-encoded JSON (CI)
          * - ServiceAccountCredentials(...)               — inline object
          */
         public readonly CredentialsInterface $credentials,
