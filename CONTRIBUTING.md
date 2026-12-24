@@ -119,6 +119,12 @@ Every pull request that changes user-facing behaviour **must** include a `CHANGE
 
 Releases are cut by a maintainer: the `[Unreleased]` section is renamed to the new version with its release date, and a new empty `[Unreleased]` section is added at the top.
 
+Release checklist:
+
+1. Through a pull request, rename `[Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add an empty `[Unreleased]` above it and update the comparison links at the bottom.
+2. On `main`, tag the merge commit and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Check the Release workflow is green: it creates the GitHub release from the changelog entry and waits for Packagist to list the version.
+
 ---
 
 ## Pull requests
