@@ -33,6 +33,10 @@ final class SkipperConfig
         public readonly string $testIdColumn = 'testId',
         /** Header name of the disabledUntil date column. Defaults to "disabledUntil". */
         public readonly string $disabledUntilColumn = 'disabledUntil',
+        /** Header names of the optional columns shown in the quarantine report. */
+        public readonly string $ownerColumn = 'owner',
+        public readonly string $issueColumn = 'issue',
+        public readonly string $reasonColumn = 'reason',
     ) {
     }
 }

@@ -132,9 +132,10 @@ class SheetsClient
      *
      * @param string[][] $rawRows
      * @param string[]   $header
+     * @param array{owner?: string, issue?: string, reason?: string} $columns names of the optional columns
      * @return TestEntry[]
      */
-    public static function parseEntries(string $sheetName, array $rawRows, array $header, int $testIdIdx, string $disabledUntilCol = 'disabledUntil'): array
+    public static function parseEntries(string $sheetName, array $rawRows, array $header, int $testIdIdx, string $disabledUntilCol = 'disabledUntil', array $columns = ['owner' => 'owner', 'issue' => 'issue', 'reason' => 'reason']): array
     {
         $disabledUntilIdx = array_search($disabledUntilCol, $header, true);
         $notesIdx = array_search('notes', $header, true);
@@ -158,7 +159,13 @@ class SheetsClient
             }
 
             $notes = ($notesIdx !== false && isset($row[$notesIdx])) ? (string) $row[$notesIdx] : null;
-            $entries[] = new TestEntry($testId, $disabledUntil, $notes);
+            $extra = [];
+            foreach ($columns as $field => $name) {
+                $idx = array_search($name, $header, true);
+                $value = $idx === false ? '' : trim((string) ($row[$idx] ?? ''));
+                $extra[$field] = $value === '' ? null : $value;
+            }
+            $entries[] = new TestEntry($testId, $disabledUntil, $notes, ...$extra);
         }
 
         return $entries;
@@ -188,7 +195,11 @@ class SheetsClient
             );
         }
 
-        $entries = self::parseEntries($sheetName, $rawRows, $header, $testIdIdx, $disabledUntilCol);
+        $entries = self::parseEntries($sheetName, $rawRows, $header, $testIdIdx, $disabledUntilCol, [
+            'owner' => $this->config->ownerColumn,
+            'issue' => $this->config->issueColumn,
+            'reason' => $this->config->reasonColumn,
+        ]);
 
         return new SheetFetchResult($sheetName, $sheetId, $rawRows, $header, $entries);
     }

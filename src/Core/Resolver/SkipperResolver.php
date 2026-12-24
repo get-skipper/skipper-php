@@ -32,6 +32,9 @@ final class SkipperResolver
     public const SOURCE_FAIL_OPEN = 'fail-open';
 
     private bool $initialized = false;
+    private ?string $source = null;
+    /** @var array<string, array<string, string>> normalized testId => optional columns */
+    private array $details = [];
     private readonly SheetsClient $client;
 
     public function __construct(
@@ -62,34 +65,55 @@ final class SkipperResolver
         try {
             $result = $this->client->fetchAll();
             $this->cache = [];
+            $this->details = [];
+            $this->source = self::SOURCE_API;
 
             foreach ($result->entries as $entry) {
                 $key = TestIdHelper::normalize($entry->testId);
                 $this->cache[$key] = $entry->disabledUntil?->format(\DateTimeInterface::ATOM);
+                $extra = array_filter(['owner' => $entry->owner, 'issue' => $entry->issue, 'reason' => $entry->reason]);
+                if ($extra !== []) {
+                    $this->details[$key] = $extra;
+                }
             }
 
-            file_put_contents($cacheFile, json_encode(['key' => $this->cacheKey(), 'ts' => time(), 'rows' => $this->cache], \JSON_THROW_ON_ERROR));
+            file_put_contents($cacheFile, json_encode(['key' => $this->cacheKey(), 'ts' => time(), 'rows' => $this->cache, 'details' => $this->details], \JSON_THROW_ON_ERROR));
             $this->initialized = true;
-
-            return self::SOURCE_API;
         } catch (\Exception $e) {
             $cached = $this->tryReadCache($cacheFile, $ttl);
             if ($cached !== null) {
                 self::warn('API failed, using cache (' . $cached['ageSeconds'] . 's old): ' . $e->getMessage());
                 $this->cache = $cached['rows'];
+                $this->details = $cached['details'];
                 $this->initialized = true;
-
-                return self::SOURCE_CACHE;
-            }
-            if ($failOpen) {
+                $this->source = self::SOURCE_CACHE;
+            } elseif ($failOpen) {
                 self::warn('API failed, no cache — running all tests (fail-open): ' . $e->getMessage());
                 $this->cache = [];
+                $this->details = [];
                 $this->initialized = true;
-
-                return self::SOURCE_FAIL_OPEN;
+                $this->source = self::SOURCE_FAIL_OPEN;
+            } else {
+                throw $e;
             }
-            throw $e;
         }
+
+        // Outside the try: a policy failure must not turn into a cache or fail-open fallback.
+        QuarantinePolicy::checkMaxQuarantine($this->cache);
+
+        return $this->source;
+    }
+
+    /** Where the skip list came from (self::SOURCE_*), or null in a rehydrated resolver. */
+    public function getSource(): ?string
+    {
+        return $this->source;
+    }
+
+    /** @return array<string, string> the optional columns of a test */
+    public function getDetails(string $testId): array
+    {
+        return $this->details[TestIdHelper::normalize($testId)] ?? [];
     }
 
     /** Identifies the data source (spreadsheet, sheet, reference sheets) of a cache file. */
@@ -110,7 +134,7 @@ final class SkipperResolver
     /**
      * Reads the on-disk fallback cache and returns rows + age if within TTL.
      *
-     * @return array{rows: array<string, string|null>, ageSeconds: int}|null
+     * @return array{rows: array<string, string|null>, details: array<string, array<string, string>>, ageSeconds: int}|null
      */
     private function tryReadCache(string $cacheFile, int $ttl): ?array
     {
@@ -144,7 +168,7 @@ final class SkipperResolver
             return null;
         }
 
-        return ['rows' => $data['rows'], 'ageSeconds' => $ageSeconds];
+        return ['rows' => $data['rows'], 'details' => $data['details'] ?? [], 'ageSeconds' => $ageSeconds];
     }
 
     /**
