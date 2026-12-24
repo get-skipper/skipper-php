@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GetSkipper\PHPUnit\Report;
 
+use GetSkipper\Core\Resolver\QuarantinePolicy;
 use GetSkipper\Core\Resolver\SkipperResolver;
 
 /**
@@ -26,6 +27,11 @@ final class QuarantineReportGenerator
         $suppressed = [];
         $expiringThisWeek = [];
         $quarantineDays = 0;
+        $tests = [];
+        $expiredToday = [];
+        $stale = [];
+        $staleDays = QuarantinePolicy::daysFromEnv('SKIPPER_STALE_DAYS');
+        $today = intdiv($this->now->getTimestamp(), 86400);
 
         $weekFromNow = $this->now->modify('+7 days');
 
@@ -38,10 +44,23 @@ final class QuarantineReportGenerator
 
             // Test is suppressed if disabledUntil is in the future
             if ($this->now >= $until) {
+                // Days since the test was enabled again, 0 on the first day.
+                $age = $today - intdiv($until->getTimestamp(), 86400);
+                if ($age === 0) {
+                    $expiredToday[] = $testId;
+                }
+                if ($staleDays !== null && $age > $staleDays) {
+                    $stale[] = $testId;
+                }
                 continue;
             }
 
             $suppressed[] = $testId;
+            $tests[] = [
+                'testId' => $testId,
+                'disabledUntil' => $until->modify('-1 day')->format('Y-m-d'),
+                ...$this->resolver->getDetails((string) $testId),
+            ];
 
             if ($until <= $weekFromNow) {
                 $expiringThisWeek[] = [
@@ -64,6 +83,10 @@ final class QuarantineReportGenerator
                 'quarantineDaysDebt' => $quarantineDays,
             ],
             'expiringThisWeek' => $expiringThisWeek,
+            'source' => $this->resolver->getSource(),
+            'tests' => $tests,
+            'expiredToday' => $expiredToday,
+            'stale' => $stale,
         ];
     }
 }
