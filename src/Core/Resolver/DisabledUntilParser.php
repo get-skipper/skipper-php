@@ -25,7 +25,9 @@ final class DisabledUntilParser
 
         $trimmed = trim($raw);
 
-        if (!preg_match(self::DATE_RE, $trimmed)) {
+        // checkdate() rejects impossible dates, which createFromFormat rolls over (02-29 → 03-01).
+        if (!preg_match(self::DATE_RE, $trimmed)
+            || !checkdate((int) substr($trimmed, 5, 2), (int) substr($trimmed, 8, 2), (int) substr($trimmed, 0, 4))) {
             throw new \InvalidArgumentException(
                 "[skipper] Row {$rowNum}: invalid disabledUntil \"{$raw}\". Use YYYY-MM-DD."
             );
